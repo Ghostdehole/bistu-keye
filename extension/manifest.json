@@ -1,0 +1,12 @@
+{
+  "name": "课页 · 北信科个人教务助手",
+  "description": "点击后，在单独标签页整理当前教务页面显示的课表、成绩等数据。非官方个人工具。",
+  "version": "1.0.0",
+  "manifest_version": 3,
+  "permissions": ["activeTab", "scripting"],
+  "action": { "default_title": "打开课页 · 读取可见教务表格" },
+  "background": { "service_worker": "launch.js" },
+  "content_security_policy": {
+    "extension_pages": "default-src 'self'; script-src 'self'; object-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'"
+  }
+}

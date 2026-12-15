@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>课页 · 个人教务助手</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<aside id="side">
+ <div class="brand"><svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#57e2bd"/><path d="M8 11.5q7-1 12 3.5 5-4.5 12-3.5V27q-7-1-12 3-5-4-12-3Z" fill="none" stroke="#102f38" stroke-width="2.3" stroke-linejoin="round"/><path d="M20 15v15M12.5 16.8l3.5 1.1M24.5 18l3.5-1.2" stroke="#102f38" stroke-width="2.2" stroke-linecap="round"/></svg>
+ <div>课页<small>BISTU · 个人教务</small></div></div>
+ <nav id="nav" aria-label="功能"></nav>
+ <div id="sidefoot"></div>
+</aside>
+<button id="backdrop" data-act="toggleNav" aria-label="收起侧栏"></button>
+<main>
+ <header>
+  <button class="square mobile" aria-label="菜单" data-ico="menu" data-act="toggleNav"></button>
+  <label class="search"><span data-ico="search"></span><input type="search" id="q" placeholder="搜索当前页" aria-label="搜索当前页" autocomplete="off"><kbd>Ctrl K</kbd></label>
+  <div class="actions">
+   <button class="plain" id="state" data-act="manage"></button>
+   <button id="read" class="primary" data-act="read" hidden>读取教务页</button>
+   <button id="import" class="primary" data-act="import"><span data-ico="up"></span>导入<span class="wide">数据</span></button>
+   <button id="export" data-act="export"><span data-ico="down"></span>导出</button>
+  </div>
+ </header>
+ <div class="wrap">
+   <div class="headrow"><div><h1 id="heading">我的课表</h1><div id="meta"></div></div><div id="filters"></div></div>
+   <section id="results"></section>
+   <footer id="footer"></footer>
+ </div>
+</main>
+<dialog id="dialog" aria-labelledby="dialog-title"><div class="modalhead"><h2 id="dialog-title"></h2><button data-act="close" data-ico="close" aria-label="关闭" class="square plain"></button></div><div id="modal"></div><div id="notice" role="alert"></div></dialog>
+<div id="toast" role="status"></div>
+<script src="data.js"></script>
+<script src="sample.js"></script>
+<script src="reader.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

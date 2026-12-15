@@ -1,0 +1,25 @@
+# Deny unlisted files by default. Never commit exports or screenshots.
+*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/LICENSE
+!/test-data.cjs
+!/extension/
+!/extension/app.js
+!/extension/data.js
+!/extension/index.html
+!/extension/launch.js
+!/extension/manifest.json
+!/extension/reader.js
+!/extension/sample.js
+!/extension/style.css
+!/local-api/
+!/local-api/README.md
+!/local-api/api.mjs
+!/local-api/api.test.mjs
+!/local-api/example.json
+!/local-api/server.mjs
+!/scripts/
+!/scripts/build.mjs
+!/scripts/bundle.test.mjs
