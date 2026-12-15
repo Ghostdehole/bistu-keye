@@ -10,7 +10,7 @@ export function buildHtml() {
   const html = read('index.html')
     .replace('<link rel="stylesheet" href="style.css">', () => '<style>' + read('style.css') + '</style>')
     .replace(/<script src="([a-z]+\.js)"><\/script>/g, (_, name) => {
-      if (name === 'reader.js') return '';
+      if (['reader.js','sync.js'].includes(name)) return '';
       const body = read(name);
       if (/<\/script/i.test(body)) throw new Error('Unexpected closing tag in ' + name);
       hashes.push("'sha256-" + createHash('sha256').update(body).digest('base64') + "'");

@@ -21,12 +21,22 @@
   <label class="search"><span data-ico="search"></span><input type="search" id="q" placeholder="搜索当前页" aria-label="搜索当前页" autocomplete="off"><kbd>Ctrl K</kbd></label>
   <div class="actions">
    <button class="plain" id="state" data-act="manage"></button>
-   <button id="read" class="primary" data-act="read" hidden>读取教务页</button>
+   <button id="read" data-act="read" hidden>读取当前页</button>
    <button id="import" class="primary" data-act="import"><span data-ico="up"></span>导入<span class="wide">数据</span></button>
    <button id="export" data-act="export"><span data-ico="down"></span>导出</button>
   </div>
  </header>
  <div class="wrap">
+   <section id="autoTray" hidden aria-label="自动同步">
+     <div class="syncBar">
+       <div><h3 id="syncSummary" role="status">个人教务同步</h3><p id="syncCaption"></p></div>
+       <div class="syncActions">
+         <button id="autoPref" data-act="autoPref">自动启动设置</button>
+         <button id="syncNow" class="primary" data-act="sync">立即同步</button>
+       </div>
+     </div>
+     <div id="syncList"></div>
+   </section>
    <div class="headrow"><div><h1 id="heading">我的课表</h1><div id="meta"></div></div><div id="filters"></div></div>
    <section id="results"></section>
    <footer id="footer"></footer>
@@ -37,6 +47,7 @@
 <script src="data.js"></script>
 <script src="sample.js"></script>
 <script src="reader.js"></script>
+<script src="sync.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

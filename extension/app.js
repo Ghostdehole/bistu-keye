@@ -38,13 +38,15 @@ const defs=[
 const def=id=>defs.find(d=>d[0]===id);
 const labels={schedule:"我的课表",grades:"我的成绩",exams:"我的考试",progress:"主修专业学业情况",plan:"主修专业培养方案",courses:"课程查询",campus:"全校课表查询",plans:"全校方案查询"};
 const ext=location.protocol==="chrome-extension:"&&!!globalThis.chrome?.scripting;
-const tabId=ext ? Number(location.hash.match(/^#tab-(\d+)$/)?.[1]||0) : 0;
+const binding=ext && location.hash.match(/^#(?:auto|tab)-(\d+)(?:\/([a-z0-9-]+))?$/i);
+const tabId=Number(binding?.[1]||0),sourceDoc=binding?.[2]||"";
+const sourceTarget=()=>sourceDoc?{tabId,documentIds:[sourceDoc]}:{tabId};
 const cache="ke-ye.offline.v1";
 let demo=!ext, sets=new Map(demo?ref:[]), remembered=false, filter="", week=15, term="", order="", asc=true, view="week", page=0, current="schedule", rows=[], timer, pending=[], blankStart=false;
 const pack=(data=sets)=>JSON.stringify({format:"bistu-local-v1",datasets:[...data.values()]});
 const known=ds=>{if(!ds.length||ds.some(d=>!ref.has(d.id)))throw Error("请使用包含助手支持的八类数据的 JSON 文件。");return ds};
 try{
- const backup=localStorage.getItem(cache);
+ const backup=!tabId&&localStorage.getItem(cache);
  if(backup){sets=new Map(known(LocalData.parseJSON(backup)).map(d=>[d.id,d]));remembered=true;demo=false;current=sets.keys().next().value}
 }catch{blankStart=true}
 const get=()=>sets.get(current);
@@ -113,7 +115,7 @@ function render(){
  }
  if(!ds){
   meta.textContent="还没有导入此类数据";
-  area.innerHTML=noResults("添加"+def(current)[1],def(current)[3],tabId?"read":"import",tabId?"读取教务页":"导入数据");return;
+  area.innerHTML=syncing?'<div class="panel empty"><h3>正在整理个人查询页</h3><p>完成后会自动显示结果，无需逐页导入。</p></div>':noResults("添加"+def(current)[1],def(current)[3],tabId?"read":"import",tabId?"读取当前页":"导入数据");return;
  }
  const termKey=["学期","获得学年学期","学年学期","选课学年学期"].find(k=>ds.columns.includes(k));
  const terms=termKey?[...new Set(ds.rows.map(r=>String(r[termKey]??"")).filter(Boolean))]:[];
@@ -240,11 +242,109 @@ function commit(merge){
  sets=new Map(validated.map(d=>[d.id,d]));demo=false;pending=[];
  close();openView(target);toast("导入完成，"+labels[target]+"共 "+get().rows.length+" 条");writeCache();
 }
+const schoolAccess={origins:["https://jwxt.bistu.edu.cn/*"]};
+let syncing=null, automatic=false, previous=null;
+function showSync(items){
+ $("#syncList").innerHTML=items.map(t=>`<div class="phase ${esc(t.state)}"><b>${esc(def(t.id)[1])}</b><small>${esc(t.message)}</small></div>`).join("");
+ if(syncing)$("#syncSummary").textContent="正在同步 · "+items.filter(t=>!["working","waiting"].includes(t.state)).length+" / "+items.length;
+}
+function syncCaption(title,text){
+ $("#syncSummary").textContent=title;
+ $("#syncCaption").textContent=text;
+}
+async function showPref(){
+ automatic=await chrome.permissions.contains(schoolAccess);
+ $("#autoPref").textContent=automatic?"首页自动同步 · 已开启":"设置首页自动同步";
+}
+async function settings(){
+ await showPref();
+ modal("首页自动同步",`<p>允许后，当你在前台打开教务系统并进入学生首页，课页会自动打开并依次查看课表、成绩、考试、学业进度和培养方案。</p>
+ <div class="box">只对 https://jwxt.bistu.edu.cn 生效。登录和验证仍由你在学校页面完成。同步会切换教务菜单，不会提交表单。关闭后仍可点击扩展图标同步。</div>
+ <p>同步结果默认仅保留在当前窗口。导出 JSON 可保存本次完整结果。请勿在共用电脑上开启。</p>
+ <div class="tray"><button data-act="close">取消</button><button class="primary" data-act="permission">${automatic?"关闭并撤销授权":"授权并开启"}</button></div>`);
+}
+async function toggleHome(){
+ if(automatic){
+   if(syncing)syncing.abort();
+   await chrome.permissions.remove(schoolAccess);
+ }else if(!await chrome.permissions.request(schoolAccess)){
+   throw Error("未获得网站授权，仍可点击扩展图标启动。");
+ }
+ const result=await chrome.runtime.sendMessage({type:"keye-reconcile"});
+ await showPref();
+ if(!result?.ok)throw Error(result?.error||"设置未生效，请重新尝试。");
+ close();toast(automatic?"已开启。下次进入学生首页会自动同步。":"已关闭首页自动同步。");
+}
+function switchSnapshot(){
+ if(syncing||!previous)return;
+ const old=previous;
+ previous=sets.size?{sets,remembered}:null;
+ sets=old.sets;remembered=old.remembered;demo=false;
+ close();openView(sets.keys().next().value);$("#syncList").replaceChildren();
+ syncCaption("已切换数据","当前查看的是独立副本。重新同步可获取最新页面结果。");
+}
+async function synchronize(){
+ if(!tabId||syncing||$("#dialog").open)return;
+ const controller=new AbortController();
+ syncing=controller;
+ render();
+ const button=$("#syncNow");
+ button.textContent="停止同步";
+ $("#import").disabled=$("#read").disabled=true;
+ syncCaption("正在开始同步","请保持原教务标签页打开。同步期间请勿切换教务菜单。");
+ $("#syncList").replaceChildren();
+ try{
+   const result=await KeyeSync.run({
+     execute:async(func,args)=>{
+       const [frame]=await chrome.scripting.executeScript({target:sourceTarget(),func,args});
+       return frame?.result;
+     },
+     signal:controller.signal,read:readBistuView,merge:LocalData.merge,onChange:showSync
+   });
+   if(result.stopped||controller.signal.aborted){
+     syncCaption("同步已停止", (result.stopped||"你已取消同步。")+" 本次未替换任何数据。");return;
+   }
+   if(!result.datasets.size){
+     syncCaption("未获取到有效数据","当前数据保持不变。请确认原页面已登录，或尝试手动读取。");return;
+   }
+   const validated=known(LocalData.parseJSON(pack(result.datasets)));
+   if(sets.size&&!demo)previous={sets,remembered};
+   sets=new Map(validated.map(d=>[d.id,d]));
+   remembered=false;demo=false;pending=[];
+   openView(sets.has(current)?current:sets.keys().next().value);
+   syncCaption("本次已获取 "+sets.size+" / "+result.items.length+" 类 · "+fmt(new Date()),
+    "仅显示本次实际读到的数据。"+(previous?"上一份可在数据管理中切换。":"")+" 已排考试请回学校页面核实。");
+ }catch{
+   syncCaption("未能完成同步","请在教务标签页核对登录状态和当前页面，或使用表格导入。");
+ }finally{
+   syncing=null;button.textContent="重新同步";
+   $("#import").disabled=$("#read").disabled=false;
+   render();
+ }
+}
+function initSync(){
+ if(!ext)return;
+ $("#autoTray").hidden=false;
+ $("#syncNow").hidden=!tabId;
+ if(!tabId)syncCaption("配置首页自动同步","也可以在学校学生首页点击扩展图标，直接启动本次同步。");
+ showPref().catch(()=>{});
+ chrome.permissions.onRemoved.addListener(change=>{
+   if(change.origins?.some(origin=>schoolAccess.origins.includes(origin))){
+     syncing?.abort();showPref().catch(()=>{});
+   }
+ });
+ chrome.runtime.onMessage.addListener((msg,sender)=>{
+   if(sender.id===chrome.runtime.id&&!sender.tab&&msg?.type==="keye-rerun"&&msg.tabId===tabId&&tabId&&msg.sourceDoc===sourceDoc){
+     synchronize().catch(alertUser);
+   }
+ });
+ if(tabId&&location.hash.startsWith("#auto-"))synchronize().catch(alertUser);
+}
 async function readPage(){
  if(!tabId||!ext)return;
  const btn=$("#read");btn.disabled=true;
  try{
-   const [output]=await chrome.scripting.executeScript({target:{tabId},func:readBistuView});
+   const [output]=await chrome.scripting.executeScript({target:sourceTarget(),func:readBistuView});
    const d=output?.result;
    if(!d||d.error){modal("尚未读取到数据",`<p>${esc(d?.error||"教务页暂不可用，请回原标签页确认登录状态。")}</p><div class="box">${esc(def(current)[3]||"请打开支持的查询页。")}</div><div class="tray"><button data-act="help">查看说明</button><button class="primary" data-act="return">回教务页</button></div>`);return}
    preview(known(LocalData.parseJSON(JSON.stringify({format:"bistu-local-v1",datasets:[d]}))));
@@ -264,17 +364,21 @@ function exportDialog(){
 }
 function manage(){
  const n=[...sets.values()].reduce((acc,d)=>acc+d.rows.length,0);
+ let onDisk=false;
+ try{onDisk=!!localStorage.getItem(cache)}catch{}
  modal("数据管理",`<p>${demo?"正在浏览虚构示例。导入你自己的数据后，示例会自动移除。":remembered?"已保存在此浏览器中，关闭后仍可查看。":"数据只保留到本页刷新或关闭。你可以导出 JSON，或在个人电脑上启用本机保存。"}</p>
  <div class="box">${sets.size} 个类别 · ${n} 条记录<br>${[...sets.values()].map(d=>esc(labels[d.id])+" "+d.rows.length).join("　")}</div>
+ ${previous?'<button class="block" data-act="previous">切换到上一次数据（本页内）</button>':""}
+ ${onDisk&&!remembered?'<p class="note">此浏览器另存有一份本机数据。开启保存将替换它，清空数据将移除它。可在非教务标签页点击扩展查看已保存的数据。</p>':""}
  ${!demo&&sets.size?`<button class="block" data-act="remember">${icon("shield")}<span>${remembered?"关闭本机保存":"开启本机保存"}<small>${remembered?"移除浏览器内的副本，当前页仍保留数据。":"浏览器保存未加密，适用于个人电脑。建议另存备份。"}</small></span></button>`:""}
- <div class="tray">${!sets.size||demo?"":'<button data-act="clear" class="danger">清空数据</button>'}${demo?'<button data-act="blank">退出示例</button>':!sets.size?'<button data-act="example">查看示例</button>':""}${sets.size?'<button data-act="export">导出</button>':""}<button class="primary" data-act="import">导入数据</button></div>`);
+ <div class="tray">${!onDisk&&(!sets.size||demo)?"":'<button data-act="clear" class="danger">清空数据</button>'}${demo?'<button data-act="blank">退出示例</button>':!sets.size?'<button data-act="example">查看示例</button>':""}${sets.size?'<button data-act="export">导出</button>':""}<button class="primary" data-act="import">导入数据</button></div>`);
 }
 function help(){
  modal("使用课页",`<p>课页是非官方的本地工具。示例用于体验，成绩、考试时间和毕业结论请以学校最新通知为准。</p>
  <h3>如何获取自己的数据</h3>
  <ol><li>离线版可直接导入 CSV、TSV 或 JSON，也可粘贴含表头的表格。输入框内的文字仅为格式提示。</li>
- <li>使用配套扩展时，在 Edge 或 Chrome 的扩展管理页加载已解压的 extension 文件夹。登录学校教务系统，从左侧菜单打开查询页，点击扩展图标。</li>
- <li>在课页点「读取教务页」，核对内容后导入。切回原教务标签页换页，再回到同一个课页标签读取，可合并多页。数据不会自动更新。</li></ol>
+ <li>在 Edge 或 Chrome 加载已解压的 extension 文件夹。登录教务系统，在学生首页点击扩展图标，即可依次同步五类个人数据。同步时保留原页面，避免切换菜单。</li>
+ <li>扩展内可开启「首页自动同步」，下次进入学生首页时自动开始。全校和课程目录等需要指定条件的查询，先在原页选好条件，再回助手点「读取当前页」。</li></ol>
  <details open><summary>支持的页面</summary><div class="box">${defs.slice(0,8).map(d=>esc(d[3])).join("<br><br>")}</div></details>
  <p>本机保存默认关闭。离线文件和扩展不共享存储，可用 JSON 转移。浏览器清理、移动文件或更换浏览器可能使本机副本不可用。</p>
  <div class="tray"><button data-act="close">关闭</button><button class="primary" data-act="import">导入数据</button></div>`)
@@ -282,12 +386,20 @@ function help(){
 function manageRemember(){
  if(remembered){localStorage.removeItem(cache);remembered=false}
  else{try{localStorage.setItem(cache,pack());remembered=true}catch{throw Error("浏览器无法保存，建议改用 JSON 备份。")}}
+ if(previous)previous.remembered=false;
  nav();render();manage();
 }
 async function act(button){
  const action=button.dataset.act,idx=Number(button.dataset.index);
  if($("#dialog").open)$("#notice").textContent="";
+ if(syncing && ["read","import","manage","example","remember","previous","clear","blank","apply","merge"].includes(action)){
+   throw Error("请等待同步结束，或先点击停止同步。");
+ }
  switch(action){
+  case "sync":if(syncing){syncing.abort();return}return synchronize();
+  case "autoPref":return settings();
+  case "permission":return toggleHome();
+  case "previous":return switchSnapshot();
   case "nav":return openView(button.dataset.id);
   case "toggleNav":document.body.classList.toggle("open");return;
   case "close":return close();
@@ -298,9 +410,12 @@ async function act(button){
   case "export":return exportDialog();
   case "manage":return manage();
   case "remember":return manageRemember();
-  case "clear":return modal("清空个人数据",'<p>将清空当前助手中的全部类别和本机副本。已导出的文件与学校原始数据不受影响。此操作无法撤销。</p><div class="tray"><button data-act="close">取消</button><button data-act="blank" class="danger">确认清空</button></div>');
+  case "clear":return modal("清空个人数据",'<p>将清空当前助手中的全部类别、上次结果和已保存的本机副本。已导出的文件与学校原始数据不受影响。请同时关闭其他打开的助手标签页。此操作无法撤销。</p><div class="tray"><button data-act="close">取消</button><button data-act="erase" class="danger">确认清空</button></div>');
+  case "erase":
+    localStorage.removeItem(cache);
+    // Fall through to clear in-memory data as well.
   case "blank":
-    if(remembered)localStorage.removeItem(cache);
+    previous=null;$("#syncList").replaceChildren();syncCaption("个人教务同步","当前数据已清空。");
     remembered=false;sets.clear();pending=[];demo=false;close();return openView("schedule");
   case "example":if(!sets.size){sets=new Map(ref);demo=true;close();openView("schedule")}return;
   case "import":return importDialog();
@@ -342,5 +457,5 @@ document.addEventListener("keydown",e=>{
 });
 openView(current);
 if(blankStart)toast("未能读取本机存储，请导入备份文件。");
-if(ext&&!tabId)help();
+initSync();
 })();

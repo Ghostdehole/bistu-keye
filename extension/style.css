@@ -1,4 +1,16 @@
 :root{--canvas:#f6f8fa;--ink:#172e37;--muted:#637582;--line:#dfe6e9;--green:#087661;--sea:#0c876f;--nav:#102f39;--navw:218px;--font:"Segoe UI","Microsoft YaHei UI","PingFang SC",system-ui,sans-serif}
+#autoTray{padding:18px 20px;background:white;border:1px solid var(--line);border-radius:15px;margin-bottom:24px}
+.syncBar,.syncActions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.syncBar{justify-content:space-between}
+#syncCaption{font-size:13px;color:var(--muted);margin:3px 0 0;max-width:660px}
+#syncList:not(:empty){display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));align-items:stretch;gap:9px;margin-top:15px}
+#syncList .phase{padding:9px 11px;font-size:13px;border-radius:9px;color:#516670;background:#f2f5f7}
+#syncList .phase small{display:block;font-size:12px;margin-top:3px}
+#syncList .working{background:#e6eeff;color:#305ca7}
+#syncList .ok{background:#e3f6ef;color:#116a55}
+#syncList .partial,#syncList .skipped,#syncList .empty{background:#fff1dc;color:#84501b;text-align:left}
+#syncList .stopped{background:#ffeded;color:#8b3838}
+@media print{#autoTray{display:none}}
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%;background:var(--canvas);color:var(--ink);font:14px/1.6 var(--font)}
 body{font-variant-numeric:tabular-nums}

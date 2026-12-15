@@ -7,6 +7,8 @@
 !/test-data.cjs
 !/extension/
 !/extension/app.js
+!/extension/autorun.js
+!/extension/sync.js
 !/extension/data.js
 !/extension/index.html
 !/extension/launch.js
@@ -23,3 +25,5 @@
 !/scripts/
 !/scripts/build.mjs
 !/scripts/bundle.test.mjs
+!/scripts/launch.test.mjs
+!/scripts/sync.test.cjs

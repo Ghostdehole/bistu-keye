@@ -11,7 +11,7 @@ const read = name => readFileSync(new URL('../extension/' + name, import.meta.ur
 
 test('离线文件不加载外部脚本、扩展读取器或远程资源', () => {
   const html = buildHtml();
-  assert.ok(!/<script\s+src=|<link\s+rel="stylesheet"|function readBistuView/.test(html));
+  assert.ok(!/<script\s+src=|<link\s+rel="stylesheet"|function readBistuView|const KeyeSync/.test(html));
   assert.ok(html.includes("connect-src 'none'"));
   const scripts = [...html.matchAll(/<script>([\s\S]+?)<\/script>/g)];
   assert.equal(scripts.length,3);
@@ -25,6 +25,7 @@ test('扩展只声明临时标签页和脚本权限', () => {
   assert.equal(manifest.manifest_version,3);
   assert.deepEqual(manifest.permissions.sort(),['activeTab','scripting']);
   assert.ok(!manifest.host_permissions && !manifest.content_scripts);
+  assert.deepEqual(manifest.optional_host_permissions,['https://jwxt.bistu.edu.cn/*']);
   assert.ok(manifest.content_security_policy.extension_pages.includes("connect-src 'none'"));
 });
 
